@@ -9,7 +9,10 @@ set -euo pipefail
 echo "========================================================"
 echo " 1. macOS Disk Space Overview"
 echo "========================================================"
+echo "System volume (sealed snapshot — used size is misleading):"
 df -h / | awk 'NR==1 || NR==2'
+echo "Data volume (user files, apps, caches):"
+df -h /System/Volumes/Data | awk 'NR==1 || NR==2'
 echo ""
 
 echo "========================================================"

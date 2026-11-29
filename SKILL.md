@@ -26,7 +26,7 @@ Before requesting deletion confirmation, every candidate path **MUST** be classi
 - **🔴 System Protected (Immune)**: Untouchable directories (see Hard Protected Whitelist below).
 
 ### 2. Mandatory Pre-Flight Risk & Data Disclosure
-The agent **MUST** present an itemized ASCII tree / categorized list with paths, sizes, and risk levels before suggesting or executing any deletion.
+The agent **MUST** run a dry-run first and present the resulting ASCII tree of files that would be cleaned (paths, sizes, risk levels) before suggesting or executing any deletion. Never skip the tree preview.
 
 ### 3. Safe Trash Policy (Put-Back Enabled)
 - `scan-app-leftovers.py` moves user-space files to macOS Trash (`~/.Trash/`) by default instead of permanent `rm -rf`.
@@ -53,8 +53,9 @@ mac-deep-clean-skill/
 ├── .gitignore
 └── scripts/
     ├── analyze-disk.sh               # Storage, caches, Spotlight, cloud & startup inspector (Read-only)
-    ├── clean-dev-caches.sh           # Developer cache reclaimer (Dry-run & confirmation guarded)
-    └── scan-app-leftovers.py         # Orphaned app & dotfile leftover scanner & safe cleaner (Trash-first)
+    ├── dry-run.sh                    # Combined cache + leftover dry-run with ASCII trees
+    ├── clean-dev-caches.sh           # Developer cache reclaimer (Dry-run tree & confirmation guarded)
+    └── scan-app-leftovers.py         # Orphaned leftover scanner; --dry-run prints a cleanup tree
 ```
 
 ---
@@ -63,8 +64,8 @@ mac-deep-clean-skill/
 
 ### Phase 1: Storage & Bottleneck Analysis (Read-Only)
 ```bash
-# 1. Available disk space
-df -h /
+# 1. Available disk space (Data volume is the real one on APFS)
+df -h / /System/Volumes/Data
 
 # 2. Comprehensive storage, cache, dotfile, Spotlight & startup check:
 bash "<skill-dir>/scripts/analyze-disk.sh"
@@ -74,15 +75,19 @@ mo analyze --json
 mo clean --dry-run
 ```
 
-### Phase 2: Tree Review & Risk Disclosure
-Present discovered cleanable items in a categorized tree with 🟢 Zero Risk notes.
-- *Impact*: Files will automatically re-download or re-compile on next build.
+### Phase 2: Dry-run Tree Review (mandatory, no deletions)
+```bash
+# Combined preview: developer caches + leftovers, each root expanded as a tree
+bash "<skill-dir>/scripts/dry-run.sh"
+
+# Caches only:
+bash "<skill-dir>/scripts/clean-dev-caches.sh" --dry-run
+```
+Paste / summarize the ASCII tree for the user. Do not delete until they confirm.
+- *Impact of later cleanup*: Files will automatically re-download or re-compile on next build.
 
 ### Phase 3: Safe Cleanup Execution
 ```bash
-# Preview mode (no changes made):
-bash "<skill-dir>/scripts/clean-dev-caches.sh" --dry-run
-
 # Interactive execution (prompts [y/N]):
 bash "<skill-dir>/scripts/clean-dev-caches.sh"
 
@@ -108,10 +113,13 @@ Scans for remnants left behind when apps were deleted by dragging to Trash, plus
 - Orphaned dotfiles: `~/.wxwork_local` (WeWork chat data), `~/.omp/puppeteer`, `~/.pyenv/versions/2.7*`
 
 ### Execution Steps
-1. **Scan and generate Tree review with Risk Notes (Read-only)**:
+1. **Dry-run and print the cleanup tree (Read-only, mandatory)**:
    ```bash
-   python3 "<skill-dir>/scripts/scan-app-leftovers.py"
+   python3 "<skill-dir>/scripts/scan-app-leftovers.py" --dry-run
+   python3 "<skill-dir>/scripts/scan-app-leftovers.py" --dry-run --only-zero-risk
+   python3 "<skill-dir>/scripts/scan-app-leftovers.py" --dry-run --exclude AFFiNE --exclude Cindy
    ```
+   The tree lists every root that `--clean-user` would move to Trash, with a depth-limited file listing under each. 🟠 user-data is listed as skipped unless `--include-user-data`.
 
 2. **Clean user-space leftovers (Safe Trash Mode)**:
    ```bash
@@ -127,6 +135,12 @@ Scans for remnants left behind when apps were deleted by dragging to Trash, plus
    # Cleans confirmed root /Library leftovers and garbage-collects ghost extensions:
    sudo python3 "<skill-dir>/scripts/scan-app-leftovers.py" --clean-system --confirm
    ```
+
+### Agent leftover review (required)
+- Never run `--clean-user --confirm` on the full list without a dry-run tree.
+- Default clean skips 🟠 (workspaces, dictionaries, agent runtimes like Cindy/codex). Only add `--include-user-data` after the user names those items.
+- Scanner inventory includes `/Applications`, brew casks **and formulae**, input methods, running apps, and system extensions — still skip anything the user says is in use (app-less agents).
+- Leftovers go to Trash; space is not freed until Trash is emptied. Caches may be permanently deleted.
 
 ---
 

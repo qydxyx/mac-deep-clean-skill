@@ -60,12 +60,24 @@ cd mac-deep-clean-skill
 bash scripts/analyze-disk.sh
 ```
 
-2. Clean developer caches:
+2. Dry-run (mandatory preview — prints an ASCII tree, changes nothing):
 
 ```bash
-# Preview what would be cleaned:
+# Caches + leftovers in one tree listing:
+bash scripts/dry-run.sh
+
+# Caches only:
 bash scripts/clean-dev-caches.sh --dry-run
 
+# Leftovers only (what --clean-user would move to Trash):
+python3 scripts/scan-app-leftovers.py --dry-run
+python3 scripts/scan-app-leftovers.py --dry-run --only-zero-risk
+python3 scripts/scan-app-leftovers.py --dry-run --exclude AFFiNE --tree-depth 3
+```
+
+3. Clean developer caches:
+
+```bash
 # Interactive cleanup (prompts for confirmation):
 bash scripts/clean-dev-caches.sh
 
@@ -73,7 +85,7 @@ bash scripts/clean-dev-caches.sh
 bash scripts/clean-dev-caches.sh --confirm
 ```
 
-3. Scan and remove application leftovers:
+4. Scan and remove application leftovers:
 
 ```bash
 # Scan and print findings with risk levels (read-only):

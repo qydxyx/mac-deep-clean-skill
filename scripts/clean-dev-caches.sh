@@ -85,7 +85,72 @@ done
 echo ""
 
 if [ "$DRY_RUN" = true ]; then
-  echo "[i] Dry-run mode active. No files were modified."
+  if [ ${#FOUND_TARGETS[@]} -eq 0 ]; then
+    echo "[i] Dry-run: nothing to clean. No files were modified."
+    exit 0
+  fi
+  echo "========================================================"
+  echo " Dry-run tree — files that would be cleaned"
+  echo "========================================================"
+  python3 - "${FOUND_TARGETS[@]}" <<'PY'
+import os, sys
+
+def scandir_entries(path):
+    try:
+        with os.scandir(path) as it:
+            entries = [e for e in it if e.name != '.DS_Store']
+    except OSError:
+        return []
+    dirs = sorted((e for e in entries if e.is_dir(follow_symlinks=False)), key=lambda e: e.name.lower())
+    files = sorted((e for e in entries if not e.is_dir(follow_symlinks=False)), key=lambda e: e.name.lower())
+    return dirs + files
+
+def count_items(path):
+    try:
+        with os.scandir(path) as it:
+            return sum(1 for _ in it)
+    except OSError:
+        return None
+
+def walk(path, prefix='', depth=0, max_depth=2, max_children=24):
+    if depth >= max_depth:
+        return
+    entries = scandir_entries(path)
+    if not entries:
+        return
+    visible = entries[:max_children]
+    hidden = len(entries) - len(visible)
+    for i, ent in enumerate(visible):
+        last = (i == len(visible) - 1) and hidden == 0
+        branch = '└── ' if last else '├── '
+        is_dir = ent.is_dir(follow_symlinks=False)
+        label = ent.name + ('/' if is_dir else '')
+        extra = ''
+        if is_dir:
+            n = count_items(ent.path)
+            if n is not None:
+                extra = f'  ({n} items)'
+        print(f'{prefix}{branch}{label}{extra}')
+        if is_dir and depth + 1 < max_depth:
+            ext = '    ' if last else '│   '
+            walk(ent.path, prefix + ext, depth + 1, max_depth, max_children)
+    if hidden:
+        print(f'{prefix}└── … {hidden} more')
+
+for spec in sys.argv[1:]:
+    path, desc, size = spec.split('|', 2)
+    print()
+    print(f'🟢 {path}  ({size})')
+    print(f'    {desc}')
+    if os.path.isdir(path) and not os.path.islink(path):
+        walk(path, '    ')
+    elif os.path.lexists(path):
+        print('    └── (file)')
+    else:
+        print('    └── (missing)')
+print()
+print('[i] Dry-run mode active. No files were modified.')
+PY
   exit 0
 fi
 
@@ -122,7 +187,18 @@ done
 command -v uv >/dev/null 2>&1 && uv cache clean >/dev/null 2>&1 || true
 command -v go >/dev/null 2>&1 && go clean -cache >/dev/null 2>&1 || true
 command -v brew >/dev/null 2>&1 && brew cleanup -s >/dev/null 2>&1 || true
-find "$HOME/Library/Containers/com.tencent.xinWeChat/Data/Documents/app_data/log" -name "*.xlog" -delete 2>/dev/null || true
+python3 - <<'PY'
+import os
+d = os.path.expanduser("~/Library/Containers/com.tencent.xinWeChat/Data/Documents/app_data/log")
+if os.path.isdir(d):
+    for root, _dirs, files in os.walk(d):
+        for name in files:
+            if name.endswith(".xlog"):
+                try:
+                    os.remove(os.path.join(root, name))
+                except OSError:
+                    pass
+PY
 
 AFTER_AVAIL=$(df -k / | awk 'NR==2 {print $4}')
 FREED_KB=$((AFTER_AVAIL - BEFORE_AVAIL))
